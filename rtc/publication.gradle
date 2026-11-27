@@ -1,0 +1,94 @@
+group = 'org.dtelecom'
+version = '1.0.0'
+
+def legalFiles = tasks.register('prepareLicenseResources', Sync) {
+    from(rootProject.file('LICENSE'), rootProject.file('NOTICE'))
+    into(layout.buildDirectory.dir('generated/legalResources/META-INF/dtelecom-rtc'))
+}
+android.sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated/legalResources'))
+tasks.named('preBuild').configure { dependsOn(legalFiles) }
+tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+dokka {
+    moduleName = 'dTelecom RTC for Android'
+    dokkaSourceSets.configureEach {
+        suppressGeneratedFiles = true
+        perPackageOption {
+            matchingRegex = 'livekit(\\..*)?'
+            suppress = true
+        }
+    }
+}
+
+tasks.matching { it.name == 'sourceReleaseJar' }.configureEach {
+    from('src/main/proto') { into('proto') }
+    from([rootProject.file('LICENSE'), rootProject.file('NOTICE')]) { into('META-INF/dtelecom-rtc') }
+}
+
+def apiDocs = tasks.register('apiDocumentationJar', Jar) {
+    archiveClassifier = 'javadoc'
+    from(tasks.named('dokkaGeneratePublicationHtml'))
+}
+
+def stagedRepo = layout.buildDirectory.dir('stagingRepository')
+publishing {
+    repositories {
+        maven {
+            name = 'staging'
+            url = stagedRepo
+        }
+    }
+    publications {
+        release(MavenPublication) {
+            artifactId = 'rtc-android'
+            afterEvaluate { from components.release }
+            artifact(apiDocs)
+            pom {
+                name = 'dTelecom RTC for Android'
+                description = 'Native Kotlin SDK for dTelecom real-time audio, video and room data.'
+                url = 'https://github.com/dTelecom/client-sdk-android'
+                licenses {
+                    license {
+                        name = 'The Apache License, Version 2.0'
+                        url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                        distribution = 'repo'
+                    }
+                }
+                developers {
+                    developer {
+                        id = 'dtelecom'
+                        name = 'dTelecom'
+                        url = 'https://dtelecom.org'
+                    }
+                }
+                scm {
+                    url = 'https://github.com/dTelecom/client-sdk-android'
+                    connection = 'scm:git:https://github.com/dTelecom/client-sdk-android.git'
+                    developerConnection = 'scm:git:ssh://git@github.com/dTelecom/client-sdk-android.git'
+                }
+            }
+        }
+    }
+}
+
+signing {
+    useGpgCmd()
+    sign publishing.publications.release
+}
+
+// The active GnuPG keyring can change between a local rehearsal and release.
+tasks.withType(org.gradle.plugins.signing.Sign).configureEach { outputs.upToDateWhen { false } }
+
+tasks.register('centralBundle', Zip) {
+    group = 'publishing'
+    description = 'Stage a signed offline bundle for manual Central Portal upload.'
+    dependsOn tasks.named('publishReleasePublicationToStagingRepository')
+    from(stagedRepo) { include "org/dtelecom/rtc-android/${project.version}/**" }
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    archiveFileName = "rtc-android-${project.version}-central.zip"
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

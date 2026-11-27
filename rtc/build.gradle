@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+    id 'com.google.protobuf'
+    id 'maven-publish'
+    id 'signing'
+    id 'org.jetbrains.dokka'
+}
+
+android {
+    namespace 'org.dtelecom.rtc'
+    publishing { singleVariant('release') { withSourcesJar() } }
+    compileSdk 36
+    defaultConfig {
+        minSdk 24
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+protobuf {
+    protoc { artifact = 'com.google.protobuf:protoc:4.29.3' }
+    generateProtoTasks {
+        all().configureEach { task ->
+            task.builtins {
+                java { option 'lite' }
+            }
+        }
+    }
+}
+
+dependencies {
+    api 'io.github.webrtc-sdk:android-prefixed:150.7871.04'
+    api 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+    implementation 'com.google.protobuf:protobuf-javalite:4.29.3'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
+}
+
+apply from: 'publication.gradle'
