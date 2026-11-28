@@ -2,6 +2,8 @@
 
 Use the Kotlin room client to join a dTelecom room from a native Android app. The project includes the RTC library and a Rooms example for dTelecom Meet and Live invitation links.
 
+[![Kotlin SDK and Rooms](https://github.com/dTelecom/client-sdk-android/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/dTelecom/client-sdk-android/actions/workflows/test.yml)
+
 ## Add the SDK
 
 The Android SDK is available from Maven Central. [Version 1.0.0](https://central.sonatype.com/artifact/org.dtelecom/rtc-android/1.0.0)

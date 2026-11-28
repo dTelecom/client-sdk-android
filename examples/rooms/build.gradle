@@ -11,6 +11,7 @@ android {
         applicationId 'com.example.dtelecom.kotlinrooms'
         minSdk 24
         targetSdk 36
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         versionCode 1
         versionName '1.0'
     }
@@ -22,6 +23,9 @@ android {
 }
 
 dependencies {
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'junit:junit:4.13.2'
     implementation project(':rtc')
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
     // The scanner's published POM omits its AndroidX camera-permission dependency.
