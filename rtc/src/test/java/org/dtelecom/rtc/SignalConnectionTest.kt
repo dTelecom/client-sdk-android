@@ -1,6 +1,7 @@
 package org.dtelecom.rtc
 
 import java.util.concurrent.TimeUnit
+import livekit.LivekitModels as Model
 import livekit.LivekitRtc as Rtc
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -13,6 +14,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SignalConnectionTest {
+    @Test fun initialMediaResumeIdentifiesTheFailedPeerConnectionOnlyWhenResuming() {
+        val endpoint = SignalEndpoint.ranked("wss://room.example", emptyList()).single()
+        for (reason in listOf(Model.ReconnectReason.RR_PUBLISHER_FAILED, Model.ReconnectReason.RR_SUBSCRIBER_FAILED)) {
+            for (validate in listOf(true, false)) {
+                val url = endpoint.request("token", validate, "PA_original", reason).url
+                assertEquals("PA_original", url.queryParameter("sid"))
+                assertEquals("1", url.queryParameter("reconnect"))
+                assertEquals(reason.number.toString(), url.queryParameter("reconnect_reason"))
+            }
+            assertNull(endpoint.request("token", reason = reason).url.queryParameter("reconnect_reason"))
+        }
+        assertNull(endpoint.request("token", resumeSid = "PA_original").url.queryParameter("reconnect_reason"))
+    }
+
     @Test fun canonicalizesOnlyIssuerEndpointsWithoutDowngrade() {
         val endpoints = SignalEndpoint.ranked("HTTPS://FIRST.Example:443/tenant/", listOf(
             "wss://first.example/tenant", "ws://second.example", "https://user@second.example",

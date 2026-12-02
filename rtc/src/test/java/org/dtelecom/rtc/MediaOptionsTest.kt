@@ -7,6 +7,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MediaOptionsTest {
+    @Test fun tlsRetryUsesOnlyAdvertisedTlsRelaysAndPreservesTheirCredentials() {
+        val tls = "turns:relay.example:443?transport=tcp"
+        val otherTls = "TURNS:another.example:443"
+        val mixed = MediaIceServer(listOf("stun:stun.example", "turn:relay.example?transport=udp", tls), "one", "secret1")
+        val second = MediaIceServer(listOf("turns:another.example:443?TRANSPORT=udp", otherTls), "two", "secret2")
+        val expected = listOf(mixed.copy(urls = listOf(tls)), second.copy(urls = listOf(otherTls)))
+        assertEquals(expected, listOf(mixed, second).turnTlsServers())
+        assertEquals(expected, listOf(mixed, second).turnTlsServers(alreadyRelayOnly = true))
+        assertTrue(expected.turnTlsServers(alreadyRelayOnly = true).isEmpty())
+        assertEquals(expected, expected.turnTlsServers())
+        assertTrue(listOf(MediaIceServer(listOf("turn:relay:443?transport=tcp", "stuns:relay:443"))).turnTlsServers().isEmpty())
+    }
+
     @Test fun nativeAndSignaledSimulcastLayersHaveIdenticalDimensionsAndRates() {
         val layers = PublishLayer.forSource(1280, 720, false, VideoPublishOptions(simulcast = true))
         assertEquals(listOf("q", "h", "f"), layers.map { it.rid })

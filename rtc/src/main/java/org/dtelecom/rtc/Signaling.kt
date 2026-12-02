@@ -7,6 +7,7 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import livekit.LivekitModels as Model
 import livekit.LivekitRtc as Rtc
 import okhttp3.Call
 import okhttp3.Callback
@@ -30,13 +31,16 @@ internal class SignalEndpoint private constructor(private val base: HttpUrl) {
     val url = base.toString().replaceFirst("http", "ws").trimEnd('/')
     val secure = base.isHttps
 
-    fun request(token: String, validate: Boolean = false, resumeSid: String? = null): Request {
+    fun request(token: String, validate: Boolean = false, resumeSid: String? = null, reason: Model.ReconnectReason? = null): Request {
         val path = base.encodedPath.trimEnd('/') + if (validate) "/rtc/validate" else "/rtc"
         val target = base.newBuilder().encodedPath(path)
             .addQueryParameter("sdk", "android").addQueryParameter("protocol", "9")
-            .addQueryParameter("version", "1.0.0").addQueryParameter("os", "Android")
+            .addQueryParameter("version", "1.0.1").addQueryParameter("os", "Android")
             .addQueryParameter("auto_subscribe", "1").addQueryParameter("adaptive_stream", "1")
-        if (resumeSid != null) target.addQueryParameter("reconnect", "1").addQueryParameter("sid", resumeSid)
+        if (resumeSid != null) {
+            target.addQueryParameter("reconnect", "1").addQueryParameter("sid", resumeSid)
+            reason?.let { target.addQueryParameter("reconnect_reason", it.number.toString()) }
+        }
         return Request.Builder().url(target.build()).header("Authorization", "Bearer " + token).build()
     }
 
@@ -61,7 +65,10 @@ internal class SignalEndpoint private constructor(private val base: HttpUrl) {
     }
 }
 
-internal class SignalConnection(private val endpoint: SignalEndpoint, private val token: String, private val resumeSid: String? = null) {
+internal class SignalConnection(
+    private val endpoint: SignalEndpoint, private val token: String,
+    private val resumeSid: String? = null, private val reason: Model.ReconnectReason? = null
+) {
     private val frames = Channel<Rtc.SignalResponse>(256)
     private var socket: WebSocket? = null
     private var validation: Call? = null
@@ -101,7 +108,7 @@ internal class SignalConnection(private val endpoint: SignalEndpoint, private va
 
     suspend fun open(): Rtc.SignalResponse {
         check(!closed && socket == null)
-        socket = client.newWebSocket(endpoint.request(token, resumeSid = resumeSid), listener)
+        socket = client.newWebSocket(endpoint.request(token, resumeSid = resumeSid, reason = reason), listener)
         val first = try {
             withTimeoutOrNull(5_000) { receive() } ?: throw unavailable()
         } catch (error: RoomException) {
@@ -121,7 +128,7 @@ internal class SignalConnection(private val endpoint: SignalEndpoint, private va
     }
 
     private suspend fun validate(): Int? {
-        val call = client.newCall(endpoint.request(token, validate = true, resumeSid = resumeSid))
+        val call = client.newCall(endpoint.request(token, validate = true, resumeSid = resumeSid, reason = reason))
         validation = call
         return try {
             suspendCancellableCoroutine { continuation ->

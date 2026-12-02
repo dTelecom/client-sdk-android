@@ -88,7 +88,7 @@ class Room(context: Context) {
         val preferences = mutableMapOf<String, TrackPreference>()
         val restore = mutableMapOf<RemoteKey, TrackPreference>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val ready = CompletableDeferred<Unit>()
+        val ready = CompletableDeferred<Boolean>()
         var media: MediaTransport? = null
         var local = Model.ParticipantInfo.getDefaultInstance()
         val others = linkedMapOf<String, Model.ParticipantInfo>()
@@ -119,7 +119,7 @@ class Room(context: Context) {
             session = current
             snapshot.value = RoomState(connectionState = RoomConnectionState.CONNECTING)
             try {
-                val attempt = joinRanked(current, current.endpoints)
+                val attempt = joinRanked(current, current.endpoints, initialJoin = true)
                 setConnected(attempt)
             } catch (error: Exception) {
                 if (session === current) finish(error)
@@ -128,7 +128,8 @@ class Room(context: Context) {
         }
     }
 
-    private suspend fun joinRanked(current: Session, endpoints: List<SignalEndpoint>): Attempt {
+    private suspend fun joinRanked(current: Session, endpoints: List<SignalEndpoint>, initialJoin: Boolean = false): Attempt {
+        var tlsRetryAvailable = initialJoin
         for ((index, endpoint) in endpoints.withIndex()) {
             if (session !== current) throw disconnected()
             val attempt = Attempt(current, endpoint)
@@ -137,7 +138,20 @@ class Room(context: Context) {
                 val join = attempt.socket.join()
                 ensureActive(attempt)
                 start(attempt, join)
-                checkDeadline(15_000) { attempt.ready.await() }
+                if (withTimeoutOrNull(15_000) { attempt.ready.await() } != true) {
+                    ensureActive(attempt)
+                    val error = RoomException("The initial media connection failed.", retryable = true)
+                    if (!tlsRetryAvailable || !attempt.canResume) throw error
+                    val transport = attempt.media ?: throw error
+                    val servers = transport.initialTurnTlsServers()
+                    if (servers.isEmpty()) throw error
+                    tlsRetryAvailable = false
+                    val reason = if (attempt.subscriberPrimary) Model.ReconnectReason.RR_SUBSCRIBER_FAILED
+                        else Model.ReconnectReason.RR_PUBLISHER_FAILED
+                    stopSignaling(attempt, error)
+                    transport.updateIceServers(servers, requireTurnTls = true)
+                    resume(attempt, reason)
+                }
                 ensureActive(attempt)
                 return attempt
             } catch (error: Exception) {
@@ -198,8 +212,11 @@ class Room(context: Context) {
         }
         transport.onState = { publisher, value ->
             if (active === a) {
-                if (value == PeerConnectionState.CONNECTED && publisher != join.subscriberPrimary) a.ready.complete(Unit)
-                if (value == PeerConnectionState.FAILED && a.signaling) fail(a, unavailable())
+                val primary = publisher != join.subscriberPrimary
+                if (value == PeerConnectionState.CONNECTED && primary) a.ready.complete(true)
+                if (value == PeerConnectionState.FAILED && a.signaling) {
+                    if (!primary || !a.ready.complete(false)) fail(a, unavailable())
+                }
             }
         }
         transport.onTrack = { stream, track ->
@@ -734,9 +751,9 @@ class Room(context: Context) {
         throw unavailable()
     }
 
-    private suspend fun resume(a: Attempt) {
+    private suspend fun resume(a: Attempt, reason: Model.ReconnectReason? = null) {
         val transport = a.media ?: throw disconnected()
-        val socket = SignalConnection(a.endpoint, a.session.token, a.local.sid)
+        val socket = SignalConnection(a.endpoint, a.session.token, a.local.sid, reason)
         a.socket = socket
         a.failure = null
         val first = socket.open()

@@ -1,5 +1,5 @@
 group = 'org.dtelecom'
-version = '1.0.0'
+version = '1.0.1'
 
 def legalFiles = tasks.register('prepareLicenseResources', Sync) {
     from(rootProject.file('LICENSE'), rootProject.file('NOTICE'))

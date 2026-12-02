@@ -6,13 +6,13 @@ Use the Kotlin room client to join a dTelecom room from a native Android app. Th
 
 ## Add the SDK
 
-The Android SDK is available from Maven Central. [Version 1.0.0](https://central.sonatype.com/artifact/org.dtelecom/rtc-android/1.0.0)
+The Android SDK is available from Maven Central. [Version 1.0.1](https://central.sonatype.com/artifact/org.dtelecom/rtc-android/1.0.1)
 
 In an Android app with a minimum SDK of 24, configure `google()` and `mavenCentral()` in Gradle. Add the dependency to the app module:
 
 ```kotlin
 dependencies {
-    implementation("org.dtelecom:rtc-android:1.0.0")
+    implementation("org.dtelecom:rtc-android:1.0.1")
 }
 ```
 

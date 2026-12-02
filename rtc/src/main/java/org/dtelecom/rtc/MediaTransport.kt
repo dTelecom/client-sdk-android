@@ -21,17 +21,30 @@ internal data class MediaIceServer(val urls: List<String>, val username: String 
         .createIceServer()
 }
 
+private val udpTransport = Regex("[?&]transport=udp(?:&|$)", RegexOption.IGNORE_CASE)
+
+internal fun List<MediaIceServer>.turnTlsServers(alreadyRelayOnly: Boolean = false): List<MediaIceServer> {
+    if (alreadyRelayOnly && none { server ->
+        server.urls.any { it.startsWith("turn:", true) || (it.startsWith("turns:", true) && udpTransport.containsMatchIn(it)) }
+    }) return emptyList()
+    return mapNotNull { server ->
+        val urls = server.urls.filter { it.startsWith("turns:", true) && !udpTransport.containsMatchIn(it) }
+        if (urls.isEmpty()) null else server.copy(urls = urls)
+    }
+}
+
 internal data class MediaDataChannelInfo(val label: String, val id: Int, val publisher: Boolean)
 
 /** Room serializes its operations on the main dispatcher. WebRTC calls its listeners on native threads. */
 internal class MediaTransport(
     context: Context,
-    iceServers: List<MediaIceServer>,
+    private val iceServers: List<MediaIceServer>,
     private val relayOnly: Boolean = false,
     private val cameraProvider: ((Context) -> VideoCapturer)? = null,
     encryptionKey: String? = null
 ) {
     private val context = context.applicationContext
+    private var turnTlsOnly = false
     private val main = Handler(Looper.getMainLooper())
     private val engine = MediaEngine.get(this.context)
     val eglContext: EglBase.Context get() = engine.egl.eglBaseContext
@@ -100,13 +113,18 @@ internal class MediaTransport(
             cryptoOptions = CryptoOptions.builder().setEnableGcmCryptoSuites(true)
                 .setEnableAes128Sha1_32CryptoCipher(false).setEnableEncryptedRtpHeaderExtensions(false)
                 .setRequireFrameEncryption(false).createCryptoOptions()
-            if (relayOnly) iceTransportsType = PeerConnection.IceTransportsType.RELAY
+            if (relayOnly || turnTlsOnly) iceTransportsType = PeerConnection.IceTransportsType.RELAY
         }
 
-    fun updateIceServers(servers: List<MediaIceServer>) {
+    fun initialTurnTlsServers() = iceServers.turnTlsServers(alreadyRelayOnly = relayOnly)
+
+    fun updateIceServers(servers: List<MediaIceServer>, requireTurnTls: Boolean = turnTlsOnly) {
         ensureOpen()
-        val config = configuration(servers)
-        check(publisher.setConfiguration(config) && subscriber.setConfiguration(config)) { "Could not update the ICE servers." }
+        val effective = if (requireTurnTls) servers.turnTlsServers() else servers
+        if (effective.isEmpty()) throw unavailable()
+        turnTlsOnly = requireTurnTls
+        val config = configuration(effective)
+        if (!publisher.setConfiguration(config) || !subscriber.setConfiguration(config)) throw unavailable()
     }
 
     /** The deployed server uses the subscriber's negotiated offer and answer to restore subscriptions. */
