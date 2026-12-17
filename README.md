@@ -73,3 +73,5 @@ room.connect(url, token, fallbackUrls, encryptionKey = sharedKey)
 Browser participants in an encrypted room use the dTelecom JS room client with its encryption worker and the same key. For a call with the standard Meet or Live web interface, leave **Encrypt media** off in Rooms. The room retains its supplied key through reconnection. Observe `room.state` for publication-specific encryption warnings. Media encryption covers audio and video. Reliable room chat continues to use the room data channel.
 
 [Media integration](docs/media.md) · [Native calling](docs/calling.md) · [Rooms example](examples/rooms/) · [License](LICENSE) · [Attribution](NOTICE)
+
+[Dependency checks and publishing](docs/publishing.md)

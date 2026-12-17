@@ -42,3 +42,5 @@ dependencies {
 }
 
 apply from: 'publication.gradle'
+
+apply from: '../security/inventory.gradle'
